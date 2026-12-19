@@ -1,0 +1,43 @@
+{
+  "name": "diagramgen",
+  "version": "0.1.0",
+  "description": "Turn text diagrams into standalone SVG - flowcharts, sequence and class diagrams with zero runtime dependencies",
+  "type": "module",
+  "bin": {
+    "diagramgen": "src/cli.ts"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "diagram",
+    "svg",
+    "flowchart",
+    "sequence-diagram",
+    "class-diagram",
+    "cli"
+  ],
+  "author": "Shivang Jindal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shivang-jindal/diagramgen.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shivang-jindal/diagramgen/issues"
+  },
+  "homepage": "https://github.com/shivang-jindal/diagramgen#readme",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
