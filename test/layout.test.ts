@@ -187,6 +187,28 @@ test('a long self-message label widens the sequence canvas', () => {
   assert.ok(long.width > short.width)
 })
 
+test('sequence notes take their own row and keep the message order', () => {
+  const layout = layoutSequence(
+    ['A', 'B'],
+    [
+      { from: 'A', to: 'B', text: 'one', reply: false },
+      { from: 'B', to: 'A', text: 'two', reply: true },
+    ],
+    [{ over: 'B', text: 'remember this', after: 1 }],
+  )
+  assert.equal(layout.notes.length, 1)
+  const note = layout.notes[0]
+  assert.ok(note.y > layout.messages[0].y, 'the note sits after the first message')
+  assert.ok(note.y < layout.messages[1].y, 'the note sits before the second message')
+  assert.ok(note.x > layout.participants[0].centerX, 'the note is placed over B')
+})
+
+test('a note without an over target spans the participants', () => {
+  const layout = layoutSequence(['A', 'Long participant'], [], [{ over: null, text: 'hi', after: 0 }])
+  assert.equal(layout.notes[0].x, 24)
+  assert.ok(layout.notes[0].width > 0)
+})
+
 // ---------------------------------------------------------------------------
 // class layout
 // ---------------------------------------------------------------------------

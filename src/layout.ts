@@ -542,9 +542,21 @@ export interface SequenceMessageLayout {
   selfLoop: boolean
 }
 
+export interface SequenceNoteLayout {
+  text: string
+  /** Participant the note sits over, or null for a full-width note. */
+  over: string | null
+  /** Row center line. */
+  y: number
+  x: number
+  width: number
+  height: number
+}
+
 export interface SequenceLayout {
   participants: SequenceParticipantLayout[]
   messages: SequenceMessageLayout[]
+  notes: SequenceNoteLayout[]
   width: number
   height: number
   lifelineTop: number
@@ -555,6 +567,7 @@ export interface SequenceLayout {
 export function layoutSequence(
   participants: string[],
   messages: Array<{ from: string; to: string; text: string; reply: boolean }>,
+  notes: Array<{ over: string | null; text: string; after: number }> = [],
 ): SequenceLayout {
   const padding = 24
   const gap = 28
@@ -568,25 +581,55 @@ export function layoutSequence(
     centers.push(cursor + width / 2)
     cursor += width + gap
   }
+  const contentLeft = padding
+  const contentRight = Math.max(contentLeft + 120, cursor - gap)
 
   const lifelineTop = padding + boxHeight
   const firstMessageY = lifelineTop + 30
-  const messageLayouts: SequenceMessageLayout[] = messages.map((message, index) => {
+
+  // Notes and messages share one vertical timeline: a note sits after the
+  // messages it followed in the source.
+  const notesByRow = new Map<number, typeof notes>()
+  for (const note of notes) {
+    const list = notesByRow.get(note.after) ?? []
+    list.push(note)
+    notesByRow.set(note.after, list)
+  }
+
+  const messageLayouts: SequenceMessageLayout[] = []
+  const noteLayouts: SequenceNoteLayout[] = []
+  let row = 0
+  for (let index = 0; index <= messages.length; index++) {
+    for (const note of notesByRow.get(index) ?? []) {
+      const y = firstMessageY + row * rowHeight
+      row++
+      const overIndex = note.over === null ? -1 : participants.indexOf(note.over)
+      if (overIndex < 0) {
+        noteLayouts.push({ text: note.text, over: note.over, y, x: contentLeft, width: contentRight - contentLeft, height: 24 })
+      } else {
+        const width = textWidth(note.text, 12) + 24
+        const x = Math.max(padding, centers[overIndex] - width / 2)
+        noteLayouts.push({ text: note.text, over: note.over, y, x, width, height: 24 })
+      }
+    }
+    const message = messages[index]
+    if (!message) continue;
     const fromIndex = participants.indexOf(message.from)
     const toIndex = participants.indexOf(message.to)
-    return {
+    messageLayouts.push({
       from: message.from,
       to: message.to,
       text: message.text,
       reply: message.reply,
-      y: firstMessageY + index * rowHeight,
+      y: firstMessageY + row * rowHeight,
       fromX: centers[fromIndex] ?? padding,
       toX: centers[toIndex] ?? padding,
       selfLoop: message.from === message.to,
-    }
-  })
+    })
+    row++
+  }
 
-  const lastY = messageLayouts.length ? messageLayouts[messageLayouts.length - 1].y : firstMessageY - rowHeight + 16
+  const lastY = row > 0 ? firstMessageY + (row - 1) * rowHeight : firstMessageY - rowHeight + 16
   const lifelineBottom = lastY + 28
   const height = lifelineBottom + boxHeight + padding
   let width = Math.max(180, 2 * padding + widths.reduce((sum, value) => sum + value, 0) + gap * Math.max(0, participants.length - 1))
@@ -594,6 +637,7 @@ export function layoutSequence(
     // A self message draws its label to the right of the loop; keep that inside the canvas.
     if (message.selfLoop && message.text) width = Math.max(width, message.fromX + 42 + textWidth(message.text, 12) + padding)
   }
+  for (const note of noteLayouts) width = Math.max(width, note.x + note.width + padding)
 
   const participantLayouts: SequenceParticipantLayout[] = participants.map((name, index) => ({
     name,
@@ -603,5 +647,5 @@ export function layoutSequence(
     bottom: { x: centers[index] - widths[index] / 2, y: lifelineBottom, width: widths[index], height: boxHeight },
   }))
 
-  return { participants: participantLayouts, messages: messageLayouts, width, height, lifelineTop, lifelineBottom, participantHeight: boxHeight }
+  return { participants: participantLayouts, messages: messageLayouts, notes: noteLayouts, width, height, lifelineTop, lifelineBottom, participantHeight: boxHeight }
 }

@@ -67,12 +67,13 @@ home -> done((Done))
 sequence
 User -> API: POST /orders
 API -> DB: insert order
+note over DB: retry on timeout
 DB --> API: order id
 API -> User: 201 created
 API -> API: audit log
 ```
 
-Participants are inferred from first use (or pinned with `participant Name`), lifelines are drawn automatically, `->` is a request, `-->` a dashed reply and `X -> X` a self message.
+Participants are inferred from first use (or pinned with `participant Name`), lifelines are drawn automatically, `->` is a request, `-->` a dashed reply and `X -> X` a self message. A `note over X: text` (or a full-width `note: text`) takes its own row in the timeline.
 
 ### Class
 
@@ -109,7 +110,7 @@ One self-contained SVG per diagram:
 - One statement per line; labels cannot contain their closing bracket
 - No subgraphs, groups, icons, images or manual positioning
 - Layout is heuristic: it never overlaps boxes, but it does not minimize edge crossings optimally
-- Sequence diagrams are always vertical and have no activation bars, `alt`/`loop` fragments or notes
+- Sequence diagrams are always vertical and have no activation bars, `alt`/`loop` fragments or multi-line notes
 - Class relations are plain lines and arrows: no multiplicities, roles or aggregation diamonds
 - SVG only - no PNG or PDF export
 

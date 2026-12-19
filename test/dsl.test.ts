@@ -46,6 +46,23 @@ test('splitLines accepts LF, CRLF and CR', () => {
   assert.deepEqual(splitLines('a\r\nb\rc\nd'), ['a', 'b', 'c', 'd'])
 })
 
+test('sequence notes parse with and without an over target', () => {
+  const diagram = parse('sequence\nA -> B: hi\nnote over B: remember\nnote: general\n').diagram as SequenceDiagram
+  assert.deepEqual(
+    diagram.notes.map(note => [note.over, note.text, note.after]),
+    [
+      ['B', 'remember', 1],
+      [null, 'general', 1],
+    ],
+  )
+})
+
+test('a note without text is an error', () => {
+  const result = parse('sequence\nnote over A:\n')
+  assert.equal(result.diagnostics.length, 1)
+  assert.match(result.diagnostics[0].message, /note needs text/)
+})
+
 // ---------------------------------------------------------------------------
 // flow
 // ---------------------------------------------------------------------------

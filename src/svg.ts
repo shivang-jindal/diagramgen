@@ -37,6 +37,7 @@ const SVG_CSS = [
   '.dg-dashed{stroke-dasharray:6 5}',
   '.dg-edge-label{fill:var(--dg-muted);font-size:12px;font-family:var(--dg-font-sans)}',
   '.dg-label-bg{fill:var(--dg-label-bg)}',
+  '.dg-note{fill:var(--dg-note-fill);stroke:var(--dg-node-stroke);stroke-width:1.5}',
   '.dg-arrow{fill:var(--dg-edge)}',
   '.dg-triangle{fill:var(--dg-label-bg);stroke:var(--dg-edge);stroke-width:1.5}',
   '.dg-lifeline{stroke:var(--dg-lifeline);stroke-width:1.5;stroke-dasharray:5 5}',
@@ -219,7 +220,7 @@ function renderParticipant(box: Box, name: string): string {
 }
 
 function renderSequence(diagram: SequenceDiagram, theme: Theme): string {
-  const layout = layoutSequence(diagram.participants, diagram.messages)
+  const layout = layoutSequence(diagram.participants, diagram.messages, diagram.notes)
   const body: string[] = []
 
   for (const participant of layout.participants) {
@@ -243,6 +244,13 @@ function renderSequence(diagram: SequenceDiagram, theme: Theme): string {
         body.push(`<text class="dg-edge-label" x="${fmt(labelX)}" y="${fmt(message.y - 8)}" text-anchor="middle">${escapeXml(message.text)}</text>`)
       }
     }
+  }
+
+  for (const note of layout.notes) {
+    body.push(
+      `<rect class="dg-note" x="${fmt(note.x)}" y="${fmt(note.y - note.height / 2)}" width="${fmt(note.width)}" height="${fmt(note.height)}" rx="4"/>`,
+    )
+    body.push(`<text class="dg-text" x="${fmt(note.x + 12)}" y="${fmt(note.y + 4)}" font-size="12">${escapeXml(note.text)}</text>`)
   }
 
   for (const participant of layout.participants) {

@@ -56,10 +56,20 @@ export interface SequenceMessage {
   at: SourceLocation
 }
 
+export interface SequenceNote {
+  /** Participant the note sits over, or null when it spans the diagram. */
+  over: string | null
+  text: string
+  /** Messages seen before this note, so it keeps its place in the timeline. */
+  after: number
+  at: SourceLocation
+}
+
 export interface SequenceDiagram {
   kind: 'sequence'
   participants: string[]
   messages: SequenceMessage[]
+  notes: SequenceNote[]
 }
 
 export interface ClassNode {
@@ -97,6 +107,7 @@ const HEADERS: readonly DiagramKind[] = ['flow', 'sequence', 'class']
 const ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*/
 const PARTICIPANT_LINE = /^participant\s+([A-Za-z_][A-Za-z0-9_]*)$/
 const MESSAGE_LINE = /^([A-Za-z_][A-Za-z0-9_]*)\s*(--?>)\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*(.*))?$/
+const NOTE_LINE = /^note(?:\s+over\s+([A-Za-z_][A-Za-z0-9_]*))?\s*:\s*(.*)$/
 const CLASS_BLOCK = /^class\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{\s*$/
 const CLASS_ONE_LINER = /^class\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{\s*(.*?)\s*\}\s*$/
 const CLASS_DECL = /^class\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/
@@ -336,6 +347,7 @@ function parseFlow(lines: string[], offset: number, diagnostics: Diagnostic[]): 
 function parseSequence(lines: string[], offset: number, diagnostics: Diagnostic[]): SequenceDiagram {
   const participants: string[] = []
   const messages: SequenceMessage[] = []
+  const notes: SequenceNote[] = []
 
   const addParticipant = (name: string): void => {
     if (!participants.includes(name)) participants.push(name)
@@ -353,6 +365,19 @@ function parseSequence(lines: string[], offset: number, diagnostics: Diagnostic[
       continue
     }
 
+    const note = NOTE_LINE.exec(trimmed)
+    if (note) {
+      const over = note[1] ?? null
+      const text = (note[2] ?? '').trim()
+      if (text === '') {
+        diagnostics.push({ severity: 'error', ...at, message: 'note needs text after ":"' })
+        continue
+      }
+      if (over) addParticipant(over)
+      notes.push({ over, text, after: messages.length, at })
+      continue
+    }
+
     const message = MESSAGE_LINE.exec(trimmed)
     if (message) {
       const [, from, arrow, to, text] = message
@@ -365,11 +390,11 @@ function parseSequence(lines: string[], offset: number, diagnostics: Diagnostic[
     diagnostics.push({
       severity: 'error',
       ...at,
-      message: 'expected a message like "User -> API: request" or "participant Name"',
+      message: 'expected a message like "User -> API: request", "participant Name" or "note over X: text"',
     })
   }
 
-  return { kind: 'sequence', participants, messages }
+  return { kind: 'sequence', participants, messages, notes }
 }
 
 // ---------------------------------------------------------------------------
@@ -542,7 +567,9 @@ export function summarize(diagram: Diagram): string {
     case 'flow':
       return `flow, ${plural(diagram.nodes.length, 'node')}, ${plural(diagram.edges.length, 'edge')}`
     case 'sequence':
-      return `sequence, ${plural(diagram.participants.length, 'participant')}, ${plural(diagram.messages.length, 'message')}`
+      return `sequence, ${plural(diagram.participants.length, 'participant')}, ${plural(diagram.messages.length, 'message')}${
+        diagram.notes.length > 0 ? `, ${plural(diagram.notes.length, 'note')}` : ''
+      }`
     case 'class':
       return `class, ${plural(diagram.classes.length, 'class')}, ${plural(diagram.relations.length, 'relation')}`
   }

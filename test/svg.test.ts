@@ -99,6 +99,12 @@ test('sequence renders lifelines, participants and messages', () => {
   assert.match(svg, /class="dg-arrow"/)
 })
 
+test('sequence renders notes as a boxed row', () => {
+  const svg = renderDiagram(parsed('sequence\nA -> B: hi\nnote over B: remember\n'))
+  assert.match(svg, /class="dg-note"/)
+  assert.match(svg, />remember<\/text>/)
+})
+
 // ---------------------------------------------------------------------------
 // class
 // ---------------------------------------------------------------------------
