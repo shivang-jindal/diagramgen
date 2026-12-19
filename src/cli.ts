@@ -108,7 +108,14 @@ export function run(argv: string[], io: CliIO = defaultIO): number {
       const equals = argument.indexOf('=')
       const flag = equals >= 0 ? argument.slice(0, equals) : argument
       const inline = equals >= 0 ? argument.slice(equals + 1) : undefined
-      const takeValue = (): string | undefined => inline ?? rest[++index]
+      const takeValue = (): string | undefined => {
+        if (inline !== undefined) return inline
+        const next = rest[index + 1]
+        // A following option is a forgotten value, not a value.
+        if (next === undefined || next.startsWith('--')) return undefined
+        index++
+        return next
+      }
 
       if (flag === '--out' || flag === '-o') {
         if (command !== 'render') return usageError(io, '"--out" is only valid for "render"')

@@ -133,6 +133,13 @@ test('an unknown option is a usage error', () => {
   assert.match(io.err.join(''), /unknown option "--color"/)
 })
 
+test('an option value is not taken from the next option', () => {
+  const io = captureIO({ 'diagram.dsl': 'flow\nA -> B\n' })
+  assert.equal(run(['render', 'diagram.dsl', '--out', '--theme', 'dark'], io), 2)
+  assert.match(io.err.join(''), /missing value for "--out"/)
+  assert.equal([...io.written.keys()].some(path => path.startsWith('--')), false)
+})
+
 test('an invalid theme value is a usage error', () => {
   const io = captureIO({ 'diagram.dsl': 'flow\nA -> B\n' })
   assert.equal(run(['render', 'diagram.dsl', '--theme', 'neon'], io), 2)
