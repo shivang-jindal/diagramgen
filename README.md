@@ -36,8 +36,22 @@ diagramgen check <file.dsl>
 | `-o, --out <path>` | Write the SVG to `<path>` instead of stdout |
 | `--theme <light\|dark>` | Color theme, `light` by default |
 | `--direction <LR\|TB>` | Layout direction for flow and class diagrams: left-to-right (default) or top-to-bottom |
+| `-w, --watch` | With `--out`: re-render whenever the `.dsl` file changes |
 
 `check` validates a file without rendering: it prints every syntax error with `line:column`, lists unknown node references, and exits non-zero when there is anything to fix.
+
+### Watch mode
+
+Editing a diagram and re-running the command gets old quickly. `--watch` keeps
+the process alive and rewrites the SVG every time the source file changes
+(requires `--out`):
+
+```sh
+diagramgen render deploy.dsl --out deploy.svg --watch
+```
+
+A broken edit reports the diagnostics and keeps the last good SVG on disk; fix
+the file and it rebuilds. Press Ctrl-C to stop.
 
 Exit codes: `0` success, `1` invalid diagram / check findings / unreadable file, `2` usage error.
 

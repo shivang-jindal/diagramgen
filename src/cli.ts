@@ -6,7 +6,7 @@
  * without touching the filesystem or the process streams.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parse, summarize, unknownReferences, type Diagnostic } from './dsl.ts'
 import { renderDiagram } from './svg.ts'
@@ -18,6 +18,8 @@ export interface CliIO {
   stderr(text: string): void
   readFile(path: string): string
   writeFile(path: string, contents: string): void
+  /** Watch a file for changes. Returns a function that stops watching. */
+  watchFile?(path: string, onChange: () => void): () => void
 }
 
 export const defaultIO: CliIO = {
@@ -25,6 +27,11 @@ export const defaultIO: CliIO = {
   stderr: text => process.stderr.write(text),
   readFile: path => readFileSync(path, 'utf8'),
   writeFile: (path, contents) => writeFileSync(path, contents, 'utf8'),
+  watchFile: (path, onChange) => {
+    const listener = (): void => onChange()
+    watchFile(path, { interval: 250 }, listener)
+    return () => unwatchFile(path, listener)
+  },
 }
 
 const VERSION: string = (() => {
@@ -53,6 +60,7 @@ Render options:
       --theme <name>     Color theme: light (default) or dark
       --direction <dir>  Layout direction for flow and class diagrams: LR (default) or TB
                          Sequence diagrams are always vertical.
+  -w, --watch            With --out: re-render whenever the .dsl file changes
 
 Exit codes:
   0  success
@@ -97,6 +105,7 @@ export function run(argv: string[], io: CliIO = defaultIO): number {
   let out: string | undefined
   let theme: ThemeName = 'light'
   let direction: Direction = 'LR'
+  let watch = false
 
   for (let index = 0; index < rest.length; index++) {
     const argument = rest[index]
@@ -117,7 +126,11 @@ export function run(argv: string[], io: CliIO = defaultIO): number {
         return next
       }
 
-      if (flag === '--out' || flag === '-o') {
+      if (flag === '--watch' || flag === '-w') {
+        if (inline !== undefined) return usageError(io, `"${flag}" does not take a value`)
+        if (command !== 'render') return usageError(io, '"--watch" is only valid for "render"')
+        watch = true
+      } else if (flag === '--out' || flag === '-o') {
         if (command !== 'render') return usageError(io, '"--out" is only valid for "render"')
         const value = takeValue()
         if (!value) return usageError(io, 'missing value for "--out"')
@@ -149,41 +162,60 @@ export function run(argv: string[], io: CliIO = defaultIO): number {
     io.stderr(`diagramgen: missing input file\nUsage: diagramgen ${command} <file.dsl>\n`)
     return 2
   }
-
-  let source: string
-  try {
-    source = io.readFile(file)
-  } catch (error) {
-    io.stderr(`diagramgen: cannot read "${file}": ${error instanceof Error ? error.message : String(error)}\n`)
-    return 1
+  if (watch && out === undefined) {
+    return usageError(io, '"--watch" needs "--out <path>" (the SVG is rewritten on every change)')
+  }
+  if (watch && io.watchFile === undefined) {
+    return usageError(io, 'watch mode is not available in this environment')
   }
 
-  const { diagram, diagnostics } = parse(source)
-  const errors = diagnostics.filter(diagnostic => diagnostic.severity === 'error')
-  for (const error of errors) io.stderr(formatDiagnostic(file, error))
-  if (!diagram || errors.length > 0) return 1
-
-  const warnings = [...diagnostics.filter(diagnostic => diagnostic.severity === 'warning'), ...unknownReferences(diagram)]
-  for (const warning of warnings) io.stderr(formatDiagnostic(file, warning))
-
-  if (command === 'check') {
-    if (warnings.length > 0) return 1
-    io.stdout(`${file}: ok - ${summarize(diagram)}\n`)
-    return 0
-  }
-
-  const svg = renderDiagram(diagram, { theme, direction })
-  if (out !== undefined) {
+  const input = file
+  const renderOnce = (): number => {
+    let source: string
     try {
-      io.writeFile(out, svg)
+      source = io.readFile(input)
     } catch (error) {
-      io.stderr(`diagramgen: cannot write "${out}": ${error instanceof Error ? error.message : String(error)}\n`)
+      io.stderr(`diagramgen: cannot read "${input}": ${error instanceof Error ? error.message : String(error)}\n`)
       return 1
     }
-    io.stderr(`diagramgen: wrote ${out}\n`)
+
+    const { diagram, diagnostics } = parse(source)
+    const errors = diagnostics.filter(diagnostic => diagnostic.severity === 'error')
+    for (const error of errors) io.stderr(formatDiagnostic(input, error))
+    if (!diagram || errors.length > 0) return 1
+
+    const warnings = [...diagnostics.filter(diagnostic => diagnostic.severity === 'warning'), ...unknownReferences(diagram)]
+    for (const warning of warnings) io.stderr(formatDiagnostic(input, warning))
+
+    if (command === 'check') {
+      if (warnings.length > 0) return 1
+      io.stdout(`${input}: ok - ${summarize(diagram)}\n`)
+      return 0
+    }
+
+    const svg = renderDiagram(diagram, { theme, direction })
+    if (out !== undefined) {
+      try {
+        io.writeFile(out, svg)
+      } catch (error) {
+        io.stderr(`diagramgen: cannot write "${out}": ${error instanceof Error ? error.message : String(error)}\n`)
+        return 1
+      }
+      io.stderr(`diagramgen: wrote ${out}\n`)
+      return 0
+    }
+    io.stdout(svg)
     return 0
   }
-  io.stdout(svg)
+
+  const first = renderOnce()
+  if (!watch || first !== 0) return first
+
+  io.watchFile!(input, () => {
+    const code = renderOnce()
+    if (code !== 0) io.stderr(`diagramgen: rebuild failed, keeping the previous SVG\n`)
+  })
+  io.stderr(`diagramgen: watching ${input} - press Ctrl-C to stop\n`)
   return 0
 }
 
